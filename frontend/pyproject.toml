@@ -1,0 +1,17 @@
+[project]
+name = "pfd-frontend"
+version = "0.1.0"
+requires-python = ">=3.13"
+dependencies = [
+    "streamlit>=1.41",
+    "httpx>=0.28",
+    "plotly>=5.24",
+    "pandas>=2.2",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["pages"]

@@ -1,0 +1,117 @@
+services:
+  # ─── Core Infrastructure ───────────────────────────────────────────────────
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-pfd}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-pfd_secret}
+      POSTGRES_DB: ${POSTGRES_DB:-personal_finance}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-pfd} -d ${POSTGRES_DB:-personal_finance}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ─── Application Services ──────────────────────────────────────────────────
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-pfd}:${POSTGRES_PASSWORD:-pfd_secret}@postgres:5432/${POSTGRES_DB:-personal_finance}
+      REDIS_URL: redis://redis:6379/0
+    volumes:
+      - ./data:/app/data
+      - ./backend/app:/app/app          # hot-reload source
+      - backend_venv:/app/.venv         # preserve installed packages
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    command: >
+      sh -c "uv run alembic upgrade head &&
+             uv run uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload"
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    restart: unless-stopped
+    ports:
+      - "8501:8501"
+    env_file: .env
+    environment:
+      BACKEND_URL: http://backend:8000
+    volumes:
+      - ./frontend:/app                 # hot-reload source
+      - frontend_venv:/app/.venv        # preserve installed packages
+    depends_on:
+      - backend
+    command: uv run streamlit run streamlit_app.py --server.address 0.0.0.0 --server.port 8501
+
+  worker:
+    build:
+      context: .
+      dockerfile: worker/Dockerfile
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-pfd}:${POSTGRES_PASSWORD:-pfd_secret}@postgres:5432/${POSTGRES_DB:-personal_finance}
+      REDIS_URL: redis://redis:6379/0
+    volumes:
+      - ./data:/app/data
+      - ./backend/app:/app/app          # shared with backend source
+      - ./worker:/app/worker            # worker source
+      - worker_venv:/app/.venv          # preserve installed packages
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    command: uv run arq worker.tasks.WorkerSettings
+
+  # ─── Observability (opt-in: docker compose --profile observability up) ─────
+  langfuse:
+    image: langfuse/langfuse:3
+    restart: unless-stopped
+    profiles: ["observability"]
+    ports:
+      - "3000:3000"
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-pfd}:${POSTGRES_PASSWORD:-pfd_secret}@postgres:5432/langfuse
+      NEXTAUTH_SECRET: ${LANGFUSE_SECRET:-changeme_langfuse_secret_32chars_x}
+      NEXTAUTH_URL: http://localhost:3000
+      LANGFUSE_ENABLE_EXPERIMENTAL_FEATURES: "false"
+      SALT: ${LANGFUSE_SALT:-changeme_langfuse_salt}
+      ENCRYPTION_KEY: ${LANGFUSE_ENCRYPTION_KEY:-0000000000000000000000000000000000000000000000000000000000000000}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  backend_venv:
+  frontend_venv:
+  worker_venv:
