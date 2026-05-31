@@ -7,6 +7,7 @@ from sqlmodel import SQLModel
 
 # Import all models so their metadata is registered
 import app.models.raw_file  # noqa: F401
+import app.models.user  # noqa: F401
 
 config = context.config
 

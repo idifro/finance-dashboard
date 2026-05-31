@@ -73,7 +73,7 @@ def annotate_statement(statement_id: uuid.UUID, session: Session) -> dict:
     txns = session.exec(
         select(StagedTransaction).where(
             StagedTransaction.statement_id == statement_id,
-            StagedTransaction.status == "validated",
+            StagedTransaction.status.in_(["validated", "annotation_failed"]),  # type: ignore[attr-defined]
         )
     ).all()
 
@@ -149,11 +149,11 @@ def _call_llm(client, batch: list[StagedTransaction]) -> dict[str, dict]:
                 {"role": "user", "content": user_msg},
             ],
             response_format={"type": "json_object"},
-            temperature=0,
         )
         raw = resp.choices[0].message.content or "{}"
         data = json.loads(raw)
         return {item["id"]: item for item in data.get("transactions", [])}
     except Exception as e:
-        # Return empty so each txn in batch gets annotation_failed
+        import logging
+        logging.getLogger(__name__).error(f"Annotation LLM error: {e}")
         return {}

@@ -7,23 +7,8 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
-st.title("Personal Finance Dashboard")
-st.markdown(
-    """
-    Welcome to your **local-first personal finance intelligence system**.
-
-    Use the sidebar to navigate:
-
-    | Page | Purpose |
-    |------|---------|
-    | **Upload** | Import bank, credit card, and investment statements |
-    | **Review** | Verify and correct auto-categorized transactions |
-    | **Dashboard** | Spending trends, category breakdowns, budget tracking |
-    | **Goals** | Emergency fund, SIP targets, piggy bank goals |
-    | **Investments** | Mutual fund and SIP tracking |
-    | **Chat** | Ask questions about your finances |
-
-    ---
-    **Principle:** *Code for truth. LLMs for interpretation.*
-    """
-)
+# Redirect to login if not authenticated, or to uploads if already logged in
+if not st.session_state.get("token"):
+    st.switch_page("pages/0_Login.py")
+else:
+    st.switch_page("pages/1_Upload.py")

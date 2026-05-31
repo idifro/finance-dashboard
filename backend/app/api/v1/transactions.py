@@ -122,34 +122,46 @@ def summary(
 @router.post("/validate-and-annotate")
 def validate_and_annotate_all(session: Session = Depends(get_session)):
     """
-    Run validation + annotation for all statements that have 'parsed' transactions.
-    Useful for re-processing already-staged data after pipeline changes.
+    Run validation + annotation for all statements with parsed or validated transactions.
     """
-    from app.services.validation import validate_statement
     from app.services.annotation import annotate_statement
+    from app.services.validation import validate_statement
 
-    # Find all statement IDs that have parsed transactions
-    stmt_ids = session.exec(
-        select(StagedTransaction.statement_id).where(
+    # Statements with 'parsed' transactions — need validation first, then annotation
+    parsed_stmt_ids = session.exec(
+        select(StagedTransaction.statement_id)
+        .where(
             StagedTransaction.status == "parsed",
             StagedTransaction.statement_id.isnot(None),  # type: ignore[attr-defined]
-        ).distinct()
+        )
+        .distinct()
     ).all()
 
-    if not stmt_ids:
-        return {"message": "No parsed transactions found.", "statements_processed": 0}
+    # Statements with 'validated' or 'annotation_failed' — go straight to annotation
+    annotatable_stmt_ids = session.exec(
+        select(StagedTransaction.statement_id)
+        .where(
+            StagedTransaction.status.in_(["validated", "annotation_failed"]),  # type: ignore[attr-defined]
+            StagedTransaction.statement_id.isnot(None),  # type: ignore[attr-defined]
+        )
+        .distinct()
+    ).all()
+
+    all_ids = {sid for sid in parsed_stmt_ids + annotatable_stmt_ids if sid is not None}
+
+    if not all_ids:
+        return {"message": "No transactions to process.", "statements_processed": 0, "validated": 0, "annotated": 0}
 
     total_val = total_ann = 0
-    for sid in stmt_ids:
-        if sid is None:
-            continue
-        v = validate_statement(sid, session)
+    for sid in all_ids:
+        if sid in {s for s in parsed_stmt_ids if s is not None}:
+            v = validate_statement(sid, session)
+            total_val += v.get("validated", 0)
         a = annotate_statement(sid, session)
-        total_val += v.get("validated", 0)
         total_ann += a.get("annotated", 0)
 
     return {
-        "statements_processed": len(stmt_ids),
+        "statements_processed": len(all_ids),
         "validated": total_val,
         "annotated": total_ann,
     }

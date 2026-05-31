@@ -171,6 +171,7 @@ with st.sidebar:
     direction_opt = st.selectbox("Direction", ["All", "debit", "credit"])
 
 txns = fetch_transactions(
+    token,
     date_from or None,
     date_to or None,
     selected_cat if selected_cat != "All" else None,

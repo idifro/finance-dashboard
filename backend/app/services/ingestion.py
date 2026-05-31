@@ -160,6 +160,12 @@ def process_file(raw_file_id: uuid.UUID, session: Session) -> dict:
     val_result = validate_statement(statement.id, session)
     ann_result = annotate_statement(statement.id, session)
 
+    # Update raw_file status to reflect final state
+    if ann_result.get("annotated", 0) > 0:
+        _update_status(raw_file, "annotated", session)
+    elif val_result.get("validated", 0) > 0:
+        _update_status(raw_file, "validated", session)
+
     return {
         "raw_file_id": str(raw_file_id),
         "parser": raw_file.detected_source,

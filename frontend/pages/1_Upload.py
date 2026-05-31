@@ -247,11 +247,14 @@ else:
             src = u.get("detected_source") or u.get("file_type") or "—"
             c3.markdown(f"`{src}`")
 
-            if is_error:
+            if status == "needs_password":
+                st.warning("Password required. Set it in the password manager below, then retry.")
+                if st.button("↻ Retry", key=f"retry_{u['id']}", type="primary"):
+                    _retry_parse(u["id"])
+            elif is_error:
                 st.error(f"Failed: {u.get('error_message') or status}")
-                if status in ("parse_failed", "needs_password", "uploaded"):
-                    if st.button("Retry", key=f"retry_{u['id']}", type="secondary"):
-                        _retry_parse(u["id"])
+                if st.button("Retry", key=f"retry_{u['id']}", type="secondary"):
+                    _retry_parse(u["id"])
             elif is_done:
                 st.progress(1.0, text="Complete ✓")
             else:
@@ -261,7 +264,6 @@ else:
                     "parsing": "Parsing…",
                     "parsed": "Validating…",
                     "validated": "Annotating…",
-                    "needs_password": "⚠️ Needs password — set it below and retry",
                 }
                 st.progress(progress, text=label_map.get(status, status))
 

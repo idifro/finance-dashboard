@@ -1,5 +1,13 @@
+import os
+import sys
+
 import streamlit as st
 
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+from auth_utils import require_auth, sidebar_user
+
 st.set_page_config(page_title="Goals", page_icon="🎯", layout="wide")
+require_auth()
+sidebar_user()
 st.title("🎯 Goals")
-st.info("Coming in Milestone 6 — Goals.")
+st.info("Coming soon — Goals & Budgets.")
